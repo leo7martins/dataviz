@@ -336,6 +336,47 @@ describe('histogram with buckets that have names', () => {
   });
 });
 
+// Core draws buckets that do not have one size on a log x axis with base 2: a native histogram (a sparse
+// heatmap-cells frame) has exponential buckets, and a linear axis draws almost all of them in the first
+// pixels. Core compares the size of the first two buckets (`getBucketSize`, `getBucketSize1`), and it gives
+// uPlot the range `rangeLog(min, max * bucketFactor, 2, true)`: each bound grows out to a power of 2, and the
+// max adds one bucket step, so the last bar has the same width as the bars between two buckets.
+// https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/histogram/Histogram.tsx
+describe('histogram with buckets that do not have one size', () => {
+  // A sparse native histogram: the bucket bounds grow by a factor of 2. `getHistogramFields` of
+  // `@grafana/data` fills the missing buckets with a count of 0.
+  const nativeFrame = toDataFrame({
+    meta: { type: DataFrameType.HeatmapCells },
+    fields: [
+      { name: 'yMin', type: FieldType.number, values: [1, 8] },
+      { name: 'yMax', type: FieldType.number, values: [2, 16] },
+      { name: 'count', type: FieldType.number, values: [10, 5] },
+    ],
+  });
+  const nativeOption = (minMax: { min?: number; max?: number } = {}) => {
+    const model = buildHistogramModel([nativeFrame], {}, theme)!;
+    model.counts[0].config = { ...model.counts[0].config, ...minMax };
+    return buildHistogramOption({
+      model,
+      theme,
+      options: { legend } as unknown as PanelOptions,
+      fieldConfig: noOverrides,
+      isGrafanaLegend: true,
+      plotWidth: 400,
+    });
+  };
+
+  it('draws the x axis as a log axis with base 2 and the range of core', () => {
+    // The buckets are 1 - 2, 2 - 4, 4 - 8, 8 - 16. The range is from the first lower bound to one bucket
+    // step over the last lower bound (8 * 2), grown out to powers of 2.
+    expect(nativeOption().xAxis).toMatchObject({ type: 'log', logBase: 2, min: 1, max: 16 });
+  });
+
+  it('does not read the field min and max on a log axis, as core', () => {
+    expect(nativeOption({ min: 2, max: 4 }).xAxis).toMatchObject({ type: 'log', min: 1, max: 16 });
+  });
+});
+
 describe('histogram tooltip', () => {
   const frames = [frame({ A: [1, 2, 11], B: [3, 12, 13] })];
 

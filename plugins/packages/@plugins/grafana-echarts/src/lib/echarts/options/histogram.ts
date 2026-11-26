@@ -32,7 +32,8 @@ import { type TooltipModel, type TooltipRow, type TooltipSink } from 'lib/echart
 import { getHiddenSeriesNames } from 'lib/grafana/fields/seriesConfig';
 import { type PanelOptions } from 'types';
 
-// The core Histogram panel draws each bucket as a bar from its lower to its upper bound, on a linear x axis.
+// The core Histogram panel draws each bucket as a bar from its lower to its upper bound. The buckets go on a
+// linear x axis, or on a log x axis with base 2 when they do not have one size (a native histogram).
 // Buckets with names (heatmap-rows `le` buckets) go on an ordinal x axis: bucket `i` is from position `i` to
 // `i + 1`, and the tick at position `i` has the name of the lower bound of bucket `i`.
 // Core source: https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/histogram/Histogram.tsx
@@ -81,7 +82,9 @@ export function buildHistogramOption(input: HistogramOptionInput): EChartCartesi
   const groups = getHistogramStackingGroups(model.counts, styles, (i) => hidden.has(model.names[i]));
   const percent = isPercentOnly(model, styles, hidden);
   const bounds = getBucketBounds(model);
-  const range = getXAxisRange(model, bounds);
+  // Core draws buckets that do not have one size on a log x axis with base 2 (`useLogScale`).
+  const bucketFactor = getBucketFactor(bounds);
+  const range = bucketFactor != null ? getLogXAxisRange(bounds, bucketFactor) : getXAxisRange(model, bounds);
   const rows = getBarRows(model, bounds, groups, range);
   const axisStyle = getCartesianAxisStyle(theme);
   const countDisplay = getDisplay(model.counts[0], theme);
@@ -113,7 +116,11 @@ export function buildHistogramOption(input: HistogramOptionInput): EChartCartesi
     // The last x label is on the right edge of the plot. `containLabel` does not keep space for its right half.
     grid: getCartesianGrid(isGrafanaLegend ? undefined : options.legend, { right: X_LABEL_OVERHANG }),
     xAxis: mergeAxisStyle<XAXisOption>(
-      { type: 'value', ...range, ...getXTickInterval(model, bounds, input.plotWidth) },
+      // The ticks of a log axis are on the powers of 2. ECharts selects them, as core with no `incrs`.
+      // https://echarts.apache.org/en/option.html#xAxis.logBase
+      bucketFactor != null
+        ? { type: 'log', logBase: 2, ...range }
+        : { type: 'value', ...range, ...getXTickInterval(model, bounds, input.plotWidth) },
       axisStyle,
       {
         zlevel: options.zLevel?.axis,
@@ -343,6 +350,49 @@ function getUniformBucketSize(bounds: BucketBounds): number | undefined {
   const sizes = new Set(bounds.mins.map((min, i) => round(bounds.maxs[i] - min)));
   const [size] = [...sizes];
   return sizes.size === 1 && size > 0 ? size : undefined;
+}
+
+/**
+ * The growth of the bucket size when the buckets do not have one size, else `undefined`. Core compares the
+ * size of the first two buckets only (`getBucketSize`, `getBucketSize1`), and it draws buckets that do not
+ * have one size on a log x axis with base 2: the buckets of a native histogram grow by one factor, and a
+ * linear axis draws almost all of them in the first pixels of the plot.
+ * https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/histogram/Histogram.tsx
+ */
+function getBucketFactor(bounds: BucketBounds): number | undefined {
+  if (bounds.ordinal || bounds.mins.length < 2) {
+    return undefined;
+  }
+  const size = round(bounds.maxs[0] - bounds.mins[0]);
+  const size1 = round(bounds.maxs[1] - bounds.mins[1]);
+  return size1 !== size ? size1 / size : undefined;
+}
+
+/**
+ * The x range of a log axis, as core: uPlot gets only the lower bounds of the buckets (`xMinOnlyFrame`),
+ * and the max grows by the bucket factor, so the last bar has the same width as a bar between two buckets.
+ * `rangeLog` of uPlot with base 2 then grows each bound out to a power of 2, away from zero, and a range
+ * of one value widens by a factor of 2 on each side. The field min and max are not read, as core.
+ * https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/histogram/Histogram.tsx
+ * https://github.com/leeoniya/uPlot/blob/master/src/utils.js
+ */
+function getLogXAxisRange(bounds: BucketBounds, factor: number): { min?: number; max?: number } {
+  const values = bounds.mins.filter(Number.isFinite);
+  if (!values.length) {
+    return {};
+  }
+  // A loop, not `Math.min(...values)`: a spread of many buckets can exceed the call stack.
+  let min = values.reduce((a, b) => Math.min(a, b));
+  let max = values.reduce((a, b) => Math.max(a, b)) * factor;
+  if (min === max) {
+    [min, max] = min < 0 ? [min * 2, max / 2] : [min / 2, max * 2];
+  }
+  // A bound grows away from zero to a power of 2 (`fullMags` of `rangeLog`).
+  const power = (value: number, grow: (value: number) => number) => 2 ** grow(Math.log2(Math.abs(value)));
+  return {
+    min: min < 0 ? -power(min, Math.ceil) : power(min, Math.floor),
+    max: max < 0 ? -power(max, Math.floor) : power(max, Math.ceil),
+  };
 }
 
 /**

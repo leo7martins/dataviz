@@ -1764,6 +1764,105 @@
       ],
       "title": "ECharts: Gradient mode Hue, stacked",
       "type": "grafana-echartscartesian-panel"
+    },
+    {
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "description": "A sparse heatmap-cells frame, as the Prometheus data source makes for a native histogram: each bucket is two times the size of the bucket below it. The buckets do not have one size, so the x axis is a log axis with base 2, and each bar has the same width.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 128
+      },
+      "id": 33,
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
+          "refId": "A",
+          "scenarioId": "raw_frame",
+          "rawFrameContent": "[{\"schema\":{\"refId\":\"A\",\"meta\":{\"type\":\"heatmap-cells\"},\"fields\":[{\"name\":\"yMin\",\"type\":\"number\"},{\"name\":\"yMax\",\"type\":\"number\"},{\"name\":\"count\",\"type\":\"number\"}]},\"data\":{\"values\":[[1,4,16],[2,8,32],[120,40,9]]}}]"
+        }
+      ],
+      "title": "Core: Native histogram (exponential buckets)",
+      "type": "histogram",
+      "transformations": []
+    },
+    {
+      "datasource": {
+        "type": "grafana-testdata-datasource",
+        "uid": "trlxrdZVk"
+      },
+      "description": "A sparse heatmap-cells frame, as the Prometheus data source makes for a native histogram: each bucket is two times the size of the bucket below it. The buckets do not have one size, so the x axis is a log axis with base 2, and each bar has the same width.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {}
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 128
+      },
+      "id": 34,
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "histogram": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-testdata-datasource",
+            "uid": "trlxrdZVk"
+          },
+          "refId": "A",
+          "scenarioId": "raw_frame",
+          "rawFrameContent": "[{\"schema\":{\"refId\":\"A\",\"meta\":{\"type\":\"heatmap-cells\"},\"fields\":[{\"name\":\"yMin\",\"type\":\"number\"},{\"name\":\"yMax\",\"type\":\"number\"},{\"name\":\"count\",\"type\":\"number\"}]},\"data\":{\"values\":[[1,4,16],[2,8,32],[120,40,9]]}}]"
+        }
+      ],
+      "title": "ECharts: Native histogram (exponential buckets)",
+      "type": "grafana-echartscartesian-panel",
+      "transformations": []
     }
   ],
   "refresh": "",

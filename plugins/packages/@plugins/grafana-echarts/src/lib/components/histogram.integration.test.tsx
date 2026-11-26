@@ -23,8 +23,9 @@ import { type PanelOptions } from 'types';
 
 // The histogram mode of the cartesian panel against the buckets of the core Histogram panel. Core buckets
 // the raw values with `buildHistogram` of `@grafana/data`, and draws each bucket from its lower to its upper
-// bound on a linear x axis (`Histogram.tsx`, `prepConfig`). The expected bars come from `buildHistogram`, and
-// the drawn bars come from a render. No baselines: `histogram.canvas.test.tsx` has them.
+// bound (`Histogram.tsx`, `prepConfig`). Buckets of one size go on a linear x axis, and buckets that do not
+// have one size (a native histogram) go on a log x axis with base 2. The expected bars come from
+// `buildHistogram`, and the drawn bars come from a render. No baselines: `histogram.canvas.test.tsx` has them.
 // https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/histogram/Histogram.tsx
 
 const values = (name: string, data: number[], config = {}): DataFrame =>
@@ -329,5 +330,40 @@ describe('histogram tooltip of overlapping bars, as the core cursor focus', () =
     [3, 'Bucket0 - 10C4'],
   ])('shows the bar with the lowest top at %s when the bars of two stacking groups overlap', async (count, text) => {
     expect(await hoverAt(count, grouped)).toBe(text);
+  });
+});
+
+// Core draws buckets that do not have one size on a log x axis with base 2 (`useLogScale`): a native
+// histogram (a sparse heatmap-cells frame) has exponential buckets, and a linear axis draws almost all of
+// them in the first pixels of the plot. On the log axis, each bar has the same width, because the two
+// bounds of one bucket are one growth factor apart.
+// https://github.com/grafana/grafana/blob/main/public/app/plugins/panel/histogram/Histogram.tsx
+describe('histogram mode with buckets that do not have one size', () => {
+  // A sparse native histogram: the bucket bounds grow by a factor of 2. `getHistogramFields` of
+  // `@grafana/data` fills the missing buckets with a count of 0.
+  const native = toDataFrame({
+    meta: { type: DataFrameType.HeatmapCells },
+    fields: [
+      { name: 'yMin', type: FieldType.number, values: [1, 8] },
+      { name: 'yMax', type: FieldType.number, values: [2, 16] },
+      { name: 'count', type: FieldType.number, values: [10, 5] },
+    ],
+  });
+
+  it('draws the bars of the exponential buckets with the same width, spread over the axis', async () => {
+    const { series, axis } = await renderHistogram([native]);
+    const bars = sortedBars(barRects(series));
+    // The buckets are 1 - 2, 2 - 4, 4 - 8, 8 - 16. The first and the last have a count.
+    expect(bars).toHaveLength(2);
+    // Each bar spans one factor of 2, so on the log axis with base 2 each bar has the same width.
+    expect(bars[1].width).toBeCloseTo(bars[0].width, 0);
+    // The lower bounds 1 and 8 are three factors of 2 apart: log2(8) - log2(1) = 3.
+    expect(bars[1].x - bars[0].x).toBeCloseTo(bars[0].width * 3, 0);
+    // The x axis is the range of core, from the first lower bound to the last upper bound grown out to
+    // powers of 2. The ticks are on the powers of 2.
+    const labels = texts(axis);
+    expect(labels).toContain('1');
+    expect(labels).toContain('16');
+    expect(labels).not.toContain('5');
   });
 });
